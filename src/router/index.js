@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
 import AuthView from '../views/AuthView.vue'
 import DetailsView from '../views/DetailsView.vue'
-import { supabase } from '../lib/supabaseClient'
+import { useAuthStore } from '../stores/auth'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -44,17 +44,32 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach(async (to, from, next) => {
-  if (to.matched.some((record) => record.meta.requiresAuth)) {
-    const { data } = await supabase.auth.getUser()
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
 
-    if (!data.user) {
-      // not logged in → redirect to auth
-      return next('/auth')
+  if (!auth.initialized) {
+    await auth.initialize()
+  }
+
+  const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
+
+  if (requiresAuth && !auth.isAuthenticated) {
+    return {
+      name: 'Auth',
+      query: { redirect: to.fullPath },
     }
   }
 
-  next()
+  if (to.name === 'Auth' && auth.isAuthenticated) {
+    const redirect =
+      typeof to.query.redirect === 'string' &&
+      to.query.redirect.startsWith('/') &&
+      !to.query.redirect.startsWith('//')
+        ? to.query.redirect
+        : '/profile'
+
+    return redirect.startsWith('/auth') ? '/profile' : redirect
+  }
 })
 
 export default router

@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { showToast } from './toastServices'
+import { useToastStore } from '../stores/toast'
 
 export const animeDetails = ref({
   title: '',
@@ -44,7 +44,7 @@ export const fetchAnimeDetails = async (id) => {
     animeDetails.value.themes = data.data.themes.map((t) => t.name)
     animeDetails.value.genres = data.data.genres
   } catch (error) {
-    showToast(`error: ${error.message}`, 'failed')
+    useToastStore().error(`error: ${error.message}`)
   }
 }
 
@@ -78,6 +78,6 @@ export const recommendationsById = async (id) => {
     const data = await response.json()
     recommendations.value = data.data.slice(0, 20)
   } catch (error) {
-    showToast(`error: ${error.message}`, 'failed')
+    useToastStore().error(`error: ${error.message}`)
   }
 }

@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, inject, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import LeftarrowIcon from '../../public/icons/LeftarrowIcon.vue'
 import SettingsIcon from '../../public/icons/SettingsIcon.vue'
@@ -7,61 +7,50 @@ import editAvatarModal from '../components/Profile/editAvatarModal.vue'
 import LogoutIcon from '../../public/icons/LogoutIcon.vue'
 import editIcon from '../../public/icons/editIcon.vue'
 import LoadingIcon from '../../public/icons/LoadingIcon.vue'
-import { editAvatar, editAvatarToggle, watchlistStats } from '../services/profileServices'
-import { getProfile, profile } from '../composables/useAuth'
-import { handleLogout } from '../services/authServices'
-import { supabase } from '../lib/supabaseClient'
+import { useAuthStore } from '../stores/auth'
+import { useWatchlistStore } from '../stores/watchlist'
+import { useToastStore } from '../stores/toast'
 
-import { fetchSupabaseData } from '../services/watchlistServices'
-
-const auth = inject('auth')
-
+const auth = useAuthStore()
+const watchlistStore = useWatchlistStore()
+const toast = useToastStore()
 const router = useRouter()
 
-const user = ref({})
-const loading = ref(false)
+const showAvatarModal = ref(false)
+const loggingOut = ref(false)
+const loadingProfile = ref(true)
+
+const profile = computed(() => auth.profile)
+const watchlistStats = computed(() => watchlistStore.stats)
 
 const goBack = () => {
   router.push('/')
 }
 
-const loadingProfile = ref(false)
-
 onMounted(async () => {
-  await loadProfile()
-})
-
-// 🔑 Watch for login/logout
-supabase.auth.onAuthStateChange((event, session) => {
-  if (!session) {
-    profile.value = null
-    router.push('/auth') // redirect on logout
-  } else {
-    loadProfile()
+  try {
+    await auth.initialize()
+    await auth.fetchProfile().catch((err) => {
+      toast.error(err.message || 'Could not load your profile')
+    })
+    await watchlistStore.fetchWatchlist()
+  } finally {
+    loadingProfile.value = false
   }
 })
 
-async function loadProfile() {
-  loadingProfile.value = true
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+const handleLogout = async () => {
+  loggingOut.value = true
 
-  if (user) {
-    const { data } = await supabase.from('profiles').select('*').eq('id', user.id).single()
-    profile.value = data
-  } else {
-    profile.value = null
+  try {
+    await auth.signOut()
+    await router.replace('/auth')
+  } catch (err) {
+    toast.error(err.message || 'Logout failed')
+  } finally {
+    loggingOut.value = false
   }
-
-  loadingProfile.value = false
 }
-onMounted(async () => {
-  await getProfile()
-  user.value = auth.user._value
-
-  fetchSupabaseData()
-})
 </script>
 
 <template>
@@ -145,7 +134,7 @@ onMounted(async () => {
                 />
                 <button
                   class="absolute bottom-0 right-5 p-2 rounded-full bg-black/50 cursor-pointer"
-                  @click="editAvatarToggle"
+                  @click="showAvatarModal = true"
                 >
                   <editIcon />
                 </button>
@@ -160,7 +149,7 @@ onMounted(async () => {
           >
             <div class="w-full flex flex-col space-y-3 px-4 py-2 cards rounded-2xl">
               <p>Name: {{ profile.name || '' }}</p>
-              <p>Email: {{ profile.email }}</p>
+              <p>Email: {{ profile.email || auth.user?.email }}</p>
             </div>
             <div class="w-full flex flex-col space-y-3 px-4 py-2 cards rounded-2xl">
               <p v-for="(value, key) in watchlistStats" :key="key">
@@ -176,11 +165,11 @@ onMounted(async () => {
           @click="handleLogout"
         >
           <p>Logout</p>
-          <LogoutIcon class="h-5 w-5" v-if="loading == false" />
+          <LogoutIcon class="h-5 w-5" v-if="loggingOut == false" />
           <LoadingIcon class="h-5 w-5" v-else />
         </button>
       </div>
-      <editAvatarModal v-if="editAvatar == true" />
+      <editAvatarModal v-if="showAvatarModal" @close="showAvatarModal = false" />
     </div>
   </div>
 </template>

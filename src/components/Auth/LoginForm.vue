@@ -1,23 +1,45 @@
 <script setup>
 import { ref } from 'vue'
-import { user_email, user_password, signInUser } from '@/services/authServices'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
 import LoadingIcon from '/public/icons/LoadingIcon.vue'
-import { showToast } from '../../services/toastServices'
 
 const emit = defineEmits(['switchForm'])
 
-const loading = ref(false)
+const auth = useAuthStore()
+const toast = useToastStore()
 const router = useRouter()
+const route = useRoute()
+
+const email = ref('')
+const password = ref('')
+const loading = ref(false)
 
 const handleSignIn = async () => {
+  if (loading.value) return
+
   loading.value = true
-  const { error } = await signInUser(user_email.value, user_password.value)
-  if (error) {
-    showToast('Sign in failed', 'error')
+
+  try {
+    await auth.signIn(email.value.trim(), password.value)
+
+    const redirect =
+      typeof route.query.redirect === 'string' &&
+      route.query.redirect.startsWith('/') &&
+      !route.query.redirect.startsWith('//') &&
+      !route.query.redirect.startsWith('/auth')
+        ? route.query.redirect
+        : '/profile'
+
+    toast.success('Sign in successful')
+    password.value = ''
+    await router.replace(redirect)
+  } catch (err) {
+    toast.error(err.message || 'Sign in failed')
+  } finally {
+    loading.value = false
   }
-  showToast('Sign in successful', 'success')
-  router.push('/profile')
 }
 </script>
 
@@ -32,8 +54,10 @@ const handleSignIn = async () => {
           <div class="flex flex-col space-y-3">
             <label for="user_email" class="px-4">Email</label>
             <input
+              id="user_email"
               type="email"
-              v-model="user_email"
+              v-model="email"
+              autocomplete="email"
               placeholder="enter your email..."
               class="w-full outline-gray-500 py-3 px-5 rounded-3xl outline"
             />
@@ -41,26 +65,31 @@ const handleSignIn = async () => {
           <div class="flex flex-col space-y-3">
             <label for="user_password" class="px-4">Password</label>
             <input
+              id="user_password"
               type="password"
-              v-model="user_password"
+              v-model="password"
+              autocomplete="current-password"
               placeholder="enter your password..."
               class="w-full outline-gray-500 py-3 px-5 rounded-3xl outline"
             />
           </div>
           <button
-            @click="handleSignIn()"
+            type="button"
+            @click="handleSignIn"
             v-if="loading == false"
             class="w-full px-5 p-3 bg-[#ffffff0d] border border-[#ffffff1a] rounded-3xl hover:bg-black/20"
           >
             Sign in
           </button>
           <button
+            type="button"
             class="w-full px-5 p-3 bg-[#ffffff0d] border border-[#ffffff1a] rounded-3xl hover:bg-black/20 flex items-center justify-center"
             v-else
+            disabled
           >
             <LoadingIcon />
           </button>
-          <button class="text-[#5a96f5] text-center" @click="emit('switchForm')">
+          <button type="button" class="text-[#5a96f5] text-center" @click="emit('switchForm')">
             Not a user? Join us here
           </button>
         </div>

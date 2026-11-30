@@ -1,25 +1,13 @@
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import { inject } from 'vue'
+import { ref } from 'vue'
 import LoginForm from '../components/Auth/LoginForm.vue'
 import SignupForm from '../components/Auth/SignupForm.vue'
-const loading = ref(true)
-
-const auth = inject('auth')
-const router = useRouter()
 
 const isLogin = ref(true)
 
 function handleSwitch() {
   isLogin.value = !isLogin.value
 }
-onMounted(() => {
-  if (auth && auth.user.value) {
-    router.push('/profile')
-  }
-  loading.value = false
-})
 </script>
 
 <template>

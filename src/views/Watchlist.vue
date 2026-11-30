@@ -1,31 +1,56 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script setup>
+import { onMounted, ref } from 'vue'
+import { storeToRefs } from 'pinia'
 import Nav from '../components/Nav.vue'
+import { useWatchlistStore, WATCH_STATUSES } from '../stores/watchlist'
+import { useAuthStore } from '../stores/auth'
+import EllipsisIcon from '../../public/icons/ellipsisIcon.vue'
 
-import {
-  watchlist,
+const watchlistStore = useWatchlistStore()
+const auth = useAuthStore()
+
+const {
+  items: watchlist,
   watched,
   watching,
   interested,
-  removeFromWatchlist,
-  status,
-  open_menu_id,
-  toggleMenu,
-  showUpdateModal,
-  select_edit_id,
-  is_data_fetched,
-  closeMenu,
-  handlestatusUpdate,
-  fetchSupabaseData,
-} from '../services/watchlistServices'
-import EllipsisIcon from '../../public/icons/ellipsisIcon.vue'
-import { getUser } from '../services/authServices'
-import { onMounted } from 'vue'
+  loaded: is_data_fetched,
+} = storeToRefs(watchlistStore)
 
+const status = WATCH_STATUSES
+const open_menu_id = ref(null)
+const select_edit_id = ref(null)
 const arr = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-onMounted(() => {
-  fetchSupabaseData()
-  getUser()
+
+const fetchSupabaseData = () => watchlistStore.fetchWatchlist()
+
+const toggleMenu = (animeId) => {
+  open_menu_id.value = open_menu_id.value === animeId ? null : animeId
+}
+
+const showUpdateModal = (animeId) => {
+  select_edit_id.value = select_edit_id.value === animeId ? null : animeId
+}
+
+const closeMenu = () => {
+  open_menu_id.value = null
+  select_edit_id.value = null
+}
+
+const removeFromWatchlist = async (id) => {
+  closeMenu()
+  await watchlistStore.removeFromWatchlist(id)
+}
+
+const handlestatusUpdate = async (id, category) => {
+  closeMenu()
+  await watchlistStore.updateStatus(id, category)
+}
+
+onMounted(async () => {
+  await auth.initialize()
+  await fetchSupabaseData()
 })
 </script>
 

@@ -1,9 +1,10 @@
 <script setup>
 import Nav from '@/components/Nav.vue'
 import { onMounted, ref } from 'vue'
-import { showToast } from '../services/toastServices'
+import { useToastStore } from '../stores/toast'
 
 const recommendations = ref([])
+const toast = useToastStore()
 
 const getRecommendations = async () => {
   try {
@@ -14,7 +15,7 @@ const getRecommendations = async () => {
     // flatten entries into a single array
     recommendations.value = data.data.flatMap((rec) => rec.entry)
   } catch (error) {
-    showToast(`Error fetching recommendations: ${error.message}`, 'failed')
+    toast.error(`Error fetching recommendations: ${error.message}`)
   }
 }
 

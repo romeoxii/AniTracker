@@ -1,27 +1,34 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { showToast } from '../services/toastServices'
-import { name, bio, update_profile_details } from '../services/settingsServices'
-import { profile } from '../composables/useAuth'
+import { useAuthStore } from '../stores/auth'
+import { useToastStore } from '../stores/toast'
 
 import LoadingIcon from '../../public/icons/LoadingIcon.vue'
 import CancelIcon from '../../public/icons/cancelIcon.vue'
 
-const loading = ref(false)
+const auth = useAuthStore()
+const toast = useToastStore()
 const router = useRouter()
+
+const name = ref('')
+const bio = ref('')
+const loading = ref(false)
+
 const handleUpdate = async () => {
+  if (loading.value) return
+
   loading.value = true
+
   try {
-    const data = await update_profile_details()
-    if (data) {
-      showToast('Profile update!!', 'success')
-      profile.value = data[0]
-      router.push('/profile')
-      loading.value = false
-    }
-  } catch (error) {
-    showToast(error.message, 'failed')
+    await auth.updateProfile({
+      name: name.value.trim(),
+      bio: bio.value.trim(),
+    })
+    toast.success('Profile updated')
+    await router.push('/profile')
+  } catch (err) {
+    toast.error(err.message || 'Could not update profile')
   } finally {
     loading.value = false
   }
@@ -31,11 +38,15 @@ const cancelUpdate = () => {
   router.push('/profile')
 }
 
-onMounted(() => {
-  if (profile.value) {
-    name.value = profile.value.name
-    bio.value = profile.value.bio
+onMounted(async () => {
+  await auth.initialize()
+
+  if (!auth.profile) {
+    await auth.fetchProfile().catch(() => {})
   }
+
+  name.value = auth.profile?.name ?? ''
+  bio.value = auth.profile?.bio ?? ''
 })
 </script>
 
@@ -51,16 +62,22 @@ onMounted(() => {
         <h1 class="text-2xl font-medium header">Edit profile details</h1>
         <div class="flex flex-col items-start space-y-3 w-full">
           <label for="name">Name</label>
-          <input type="text" v-model="name" class="w-full rounded-xl p-2" v-html="name" />
+          <input
+            id="name"
+            type="text"
+            v-model="name"
+            maxlength="80"
+            class="w-full rounded-xl p-2"
+          />
         </div>
         <div class="flex flex-col items-start space-y-3 w-full">
-          <label for="name" class="p-1 text-md">Bio</label>
+          <label for="bio" class="p-1 text-md">Bio</label>
           <textarea
-            name="bio"
             id="bio"
+            name="bio"
             v-model="bio"
+            maxlength="500"
             class="min-h-30 w-full p-2 resize-none rounded-xl"
-            v-html="bio"
           ></textarea>
         </div>
         <button

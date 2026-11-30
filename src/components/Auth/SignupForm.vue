@@ -1,30 +1,39 @@
 <script setup>
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { user_email, user_password, loading, signUpUser } from '../../services/authServices'
-import { showToast } from '../../services/toastServices'
-
-const router = useRouter()
-
+import { useAuthStore } from '@/stores/auth'
+import { useToastStore } from '@/stores/toast'
 import LoadingIcon from '/public/icons/LoadingIcon.vue'
 
 const emit = defineEmits(['switchForm'])
 
+const auth = useAuthStore()
+const toast = useToastStore()
+const router = useRouter()
+
+const email = ref('')
+const password = ref('')
+const loading = ref(false)
+
 const handleSignUp = async () => {
+  if (loading.value) return
+
   loading.value = true
-  showToast('signing up', 'success')
 
   try {
-    const { user } = await signUpUser(user_email.value, user_password.value)
+    const result = await auth.signUp(email.value.trim(), password.value)
+    password.value = ''
 
-    if (user) {
-      showToast('Signup success', 'success')
-      router.push('/profile')
-      showToast(`welcome ${user_email.value}`, 'success')
-      user_email.value = ''
-      user_password.value = ''
+    if (result.needsEmailConfirmation) {
+      toast.success('Account created. Check your email to confirm your account.')
+      emit('switchForm')
+      return
     }
+
+    toast.success(`Welcome ${email.value}`)
+    await router.replace('/profile')
   } catch (err) {
-    showToast(err.message || 'Signup failed', 'failed')
+    toast.error(err.message || 'Signup failed')
   } finally {
     loading.value = false
   }
@@ -40,26 +49,31 @@ const handleSignUp = async () => {
         <h1 class="text-2xl font-stretch-100% font-[800] header p-2">Join AniTracker</h1>
         <div class="flex flex-col justify-center w-full space-y-8">
           <div class="flex flex-col space-y-3">
-            <label for="user_email" class="px-4">Email</label>
+            <label for="signup_email" class="px-4">Email</label>
             <input
+              id="signup_email"
               type="email"
-              v-model="user_email"
+              v-model="email"
+              autocomplete="email"
               placeholder="enter your email..."
               class="w-full outline-gray-500 py-3 px-5 rounded-3xl outline"
             />
           </div>
 
           <div class="flex flex-col space-y-3">
-            <label for="user_password" class="px-4">Password</label>
+            <label for="signup_password" class="px-4">Password</label>
             <input
+              id="signup_password"
               type="password"
-              v-model="user_password"
+              v-model="password"
+              autocomplete="new-password"
               placeholder="enter your password..."
               class="w-full outline-gray-500 py-3 px-5 rounded-3xl outline"
             />
           </div>
 
           <button
+            type="button"
             @click="handleSignUp"
             v-if="loading == false"
             class="w-full px-5 p-3 bg-[#ffffff0d] border border-[#ffffff1a] rounded-3xl hover:bg-black/20"
@@ -67,13 +81,14 @@ const handleSignUp = async () => {
             Create account
           </button>
           <button
-            @click="handleSignUp"
+            type="button"
             v-else
+            disabled
             class="flex items-center justify-center w-full px-5 p-3 bg-[#ffffff0d] border border-[#ffffff1a] rounded-3xl hover:bg-black/20"
           >
             <LoadingIcon />
           </button>
-          <button class="text-[#5a96f5] text-center" @click="emit('switchForm')">
+          <button type="button" class="text-[#5a96f5] text-center" @click="emit('switchForm')">
             Already a user? Login here
           </button>
         </div>

@@ -1,48 +1,102 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script setup>
 import debounce from 'lodash.debounce'
-import { ref } from 'vue'
-import {
-  addToWatchlist,
-  isOpen,
-  status,
-  searchbar,
-  animeSearch,
-  handleCategoryModal,
-  animeName,
-  selectedStatus,
-  addAnime,
-} from '../services/watchlistServices'
-import { showToast } from '../services/toastServices'
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { useUiStore } from '../stores/ui'
+import { useWatchlistStore, WATCH_STATUSES } from '../stores/watchlist'
+import { useToastStore } from '../stores/toast'
 
-// reactive variable to hold the fetched anime data
+const ui = useUiStore()
+const watchlistStore = useWatchlistStore()
+const toast = useToastStore()
+
+const searchbar = computed(() => ui.searchOpen)
+const animeSearch = () => ui.closeSearch()
+
+const animeName = ref('')
 const animeResults = ref([])
-
-// variable for loading state
 const loading = ref(false)
+const searched = ref(false)
 
-// function to fetch  data from Jikan API with debounce
-const debounced = debounce(async function fetchanime() {
-  // loading state
-  loading.value = true
-  // fetch anime info from jinka API
-  try {
-    const response = await fetch(`https://api.jikan.moe/v4/anime?q=${animeName.value}`)
-    // to check if request was successful
-    if (!response.ok) {
-      throw new Error('Unsuccessful, Try again')
-    }
-    // convert response to json format and store
-    const data = await response.json()
-    // store data in ref array
-    animeResults.value = data.data
-  } catch (error) {
-    // Handle any errors if the request fails
-    showToast(`Error fetching anime, ${error}`, 'error')
-  } finally {
+const isOpen = ref(false)
+const selectedStatus = ref('')
+const selectedAnime = ref(null)
+
+const status = WATCH_STATUSES
+
+let controller = null
+
+const noResults = computed(
+  () => searched.value && !loading.value && animeResults.value.length === 0,
+)
+
+const runSearch = async () => {
+  const query = animeName.value.trim()
+
+  if (!query) {
+    animeResults.value = []
+    searched.value = false
     loading.value = false
+    return
   }
-}, 300)
+
+  const requestController = new AbortController()
+  controller?.abort()
+  controller = requestController
+
+  loading.value = true
+  searched.value = true
+
+  try {
+    const response = await fetch(
+      `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=20`,
+      { signal: requestController.signal },
+    )
+
+    if (!response.ok) throw new Error('Unsuccessful, try again')
+
+    const data = await response.json()
+    animeResults.value = data.data || []
+  } catch (error) {
+    if (error.name !== 'AbortError') {
+      animeResults.value = []
+      toast.error(`Error fetching anime: ${error.message}`)
+    }
+  } finally {
+    if (controller === requestController) {
+      loading.value = false
+    }
+  }
+}
+
+const debounced = debounce(runSearch, 350)
+
+const addAnime = (anime) => {
+  selectedAnime.value = anime
+  selectedStatus.value = ''
+  isOpen.value = true
+}
+
+const handleCategoryModal = () => {
+  isOpen.value = false
+  selectedStatus.value = ''
+  selectedAnime.value = null
+}
+
+const confirmAdd = async () => {
+  if (!selectedStatus.value) return
+
+  const added = await watchlistStore.addToWatchlist(selectedAnime.value, selectedStatus.value)
+
+  if (added) {
+    handleCategoryModal()
+  }
+}
+
+onBeforeUnmount(() => {
+  debounced.cancel()
+  controller?.abort()
+})
 </script>
 
 <template>
@@ -76,13 +130,14 @@ const debounced = debounce(async function fetchanime() {
             type="text"
             placeholder="Search animes..."
             v-model="animeName"
-            @keyup.enter="fetchanime()"
+            @keyup.enter="runSearch"
             @input="debounced"
             class="w-full p-2 rounded-full outline-0 focus:outline-0"
           />
           <button
+            type="button"
             class="p-3 cursor-pointer rounded-full md:text-xl hover:bg-white/10 hover:text-white flex items-center justify-center"
-            @click="fetchanime()"
+            @click="runSearch"
           >
             search
             <p class="mx-2 hidden md:flex">
@@ -103,7 +158,7 @@ const debounced = debounce(async function fetchanime() {
       </div>
       <div
         class="h-[85%] flex flex-col items-center justify-center text-gray-400"
-        v-if="animeName == 0"
+        v-if="!searched && !loading"
       >
         <p class="p-2 opacity-70">
           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
@@ -118,7 +173,7 @@ const debounced = debounce(async function fetchanime() {
             />
           </svg>
         </p>
-        <p class="text-white">No results found for ""</p>
+        <p class="text-white">Search for an anime to get started.</p>
       </div>
       <div
         class="md:h-[85%] h-full w-full space-y-3 flex flex-col items-center text-gray-400 overflow-y-auto scroll-hidden"
@@ -166,11 +221,13 @@ const debounced = debounce(async function fetchanime() {
             </svg>
           </p>
         </div>
+        <p v-if="noResults" class="w-full py-8 text-center text-white">
+          No results found for "{{ animeName }}".
+        </p>
         <div
           class="w-full max-h-[35%] py-2 flex items-center justify-evenly md:space-x-0 space-x-3 text-white border-b border-[#333333]"
           v-for="anime in animeResults"
           :key="anime.mal_id"
-          v-else
         >
           <div class="w-[20%] h-full">
             <img :src="anime.images.jpg.image_url" alt="#" class="md:h-full aspect-3/3" />
@@ -252,8 +309,9 @@ const debounced = debounce(async function fetchanime() {
                   id="category"
                   v-model="selectedStatus"
                   class="text-sm outline-none border border-gray-500 mx-2 rounded-full text-center tran"
-                  @change="addToWatchlist()"
+                  @change="confirmAdd"
                 >
+                  <option value="" disabled>Select a category</option>
                   <TransitionGroup name="fade-slide"
                     ><option
                       :value="category"
