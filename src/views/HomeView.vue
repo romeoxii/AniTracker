@@ -1,21 +1,26 @@
 <script setup>
 import Nav from '@/components/Nav.vue'
 import { onMounted, ref } from 'vue'
+import { getTrendingAnime } from '../services/animeApi'
 import { useToastStore } from '../stores/toast'
 
 const recommendations = ref([])
+const loading = ref(true)
+const errorMessage = ref('')
 const toast = useToastStore()
 
 const getRecommendations = async () => {
-  try {
-    const response = await fetch('https://api.jikan.moe/v4/recommendations/anime')
-    if (!response.ok) throw new Error('Unsuccessful fetch')
+  loading.value = true
+  errorMessage.value = ''
 
-    const data = await response.json()
-    // flatten entries into a single array
-    recommendations.value = data.data.flatMap((rec) => rec.entry)
+  try {
+    recommendations.value = await getTrendingAnime({ limit: 20 })
   } catch (error) {
+    recommendations.value = []
+    errorMessage.value = error.message
     toast.error(`Error fetching recommendations: ${error.message}`)
+  } finally {
+    loading.value = false
   }
 }
 
@@ -38,7 +43,7 @@ onMounted(() => {
         </h1>
         <p class="md:text-xl text-center font-medium mb-4 md:w-[50%]">
           Discover, track, and organize your favorite anime series with our intuitive platform
-          designed for true anime enthusiasts🎨✨📊.
+          designed for true anime enthusiasts.
         </p>
       </header>
 
@@ -96,17 +101,40 @@ onMounted(() => {
       <h3 class="font-bold text-2xl md:text-4xl">Recommendations for you:</h3>
 
       <section class="w-full md:mt-8 pb-8">
-        <div class="flex overflow-x-auto gap-6 px-4 py-2 scrollbar-custom">
+        <div v-if="loading" class="flex overflow-x-auto gap-6 px-4 py-2 scrollbar-custom">
+          <div
+            v-for="index in 5"
+            :key="index"
+            class="min-w-[200px] max-w-[250px] flex-shrink-0 cards flex flex-col items-center p-2"
+          >
+            <div class="h-[250px] w-full rounded-2xl bg-white/10 animate-pulse"></div>
+            <div class="mt-3 h-4 w-3/4 rounded bg-white/10 animate-pulse"></div>
+          </div>
+        </div>
+        <div v-else-if="errorMessage" class="flex flex-col items-center gap-3 py-10">
+          <p class="text-sm text-red-300">{{ errorMessage }}</p>
+          <button
+            type="button"
+            class="rounded-full border border-white/20 px-4 py-2 text-sm hover:bg-white/10"
+            @click="getRecommendations"
+          >
+            Try again
+          </button>
+        </div>
+        <div v-else-if="!recommendations.length" class="py-10 text-sm text-gray-400">
+          No recommendations available right now.
+        </div>
+        <div v-else class="flex overflow-x-auto gap-6 px-4 py-2 scrollbar-custom">
           <TransitionGroup name="fade-slide" tag="div" class="flex gap-6">
             <RouterLink
-              :to="'/anime/' + anime.mal_id"
+              :to="{ name: 'Details', params: { id: anime.id } }"
               class="min-w-[200px] max-w-[250px] flex-shrink-0 cards flex flex-col items-center p-2 transition-transform duration-500 ease-in-out transform hover:-translate-y-3 snap-x snap-mandatory"
               v-for="anime in recommendations"
-              :key="anime.mal_id"
+              :key="anime.id"
             >
               <img
-                :src="anime.images.jpg.image_url"
-                alt="#"
+                :src="anime.image || '/icons/icon.svg'"
+                :alt="anime.title"
                 class="h-[250px] w-full object-cover rounded-2xl"
               />
               <p class="mt-2 text-md text-center">
