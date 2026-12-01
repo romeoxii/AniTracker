@@ -1,7 +1,7 @@
 <script setup>
 import Nav from '@/components/Nav.vue'
 import { onMounted, ref } from 'vue'
-import { getTrendingAnime } from '../services/animeApi'
+import { getTrendingAnime } from '../services/animeApi.js'
 import { useToastStore } from '../stores/toast'
 
 const recommendations = ref([])
