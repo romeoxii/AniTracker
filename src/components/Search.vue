@@ -2,7 +2,7 @@
 <script setup>
 import debounce from 'lodash.debounce'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { searchAnime } from '../services/animeApi'
+import { searchAnime } from '../services/animeApi.js'
 import CategoryDropdown from './CategoryDropdown.vue'
 import { useUiStore } from '../stores/ui'
 import { useWatchlistStore, WATCH_STATUSES } from '../stores/watchlist'

@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { useToastStore } from '../stores/toast'
-import { getAnimePage } from './animeApi'
+import { getAnimePage } from './animeApi.js'
 
 const createEmptyDetails = () => ({
 	id: null,
