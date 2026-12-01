@@ -79,23 +79,40 @@ export const useWatchlistStore = defineStore('watchlist', () => {
       return false
     }
 
-    const { error } = await supabase
-      .from('anitracker_db')
-      .insert([
-        {
-          title: anime.title_english || anime.title,
-          status,
-          image_url: anime.images?.jpg?.image_url || anime.image_url || '',
-          rating: anime.score ?? null,
-          episodes: anime.episodes ?? null,
-          user_email: auth.user.email,
-          user_id: auth.user.id,
-        },
-      ])
-      .select('*')
+    const payload = {
+      title: anime.titleEnglish || anime.title_english || anime.title,
+      status,
+      image_url: anime.image || anime.images?.jpg?.image_url || anime.image_url || '',
+      rating: anime.score ?? null,
+      episodes: anime.episodes ?? null,
+      user_email: auth.user.email,
+      user_id: auth.user.id,
+    }
 
-    if (error) {
-      toast.error(`Could not add anime: ${error.message}`)
+    const anilistId = Number(anime.id)
+    if (Number.isInteger(anilistId) && anilistId > 0) {
+      payload.anilist_id = anilistId
+    }
+
+    let result = await supabase.from('anitracker_db').insert([payload]).select('*')
+
+    // Keep the app usable until the hardening migration has been applied.
+    if (
+      result.error &&
+      (result.error.code === 'PGRST204' || result.error.code === '42703') &&
+      /anilist_id/i.test(result.error.message || '')
+    ) {
+      const legacyPayload = { ...payload }
+      delete legacyPayload.anilist_id
+      result = await supabase.from('anitracker_db').insert([legacyPayload]).select('*')
+    }
+
+    if (result.error) {
+      if (result.error.code === '23505') {
+        toast.error('This anime is already in your watchlist.')
+      } else {
+        toast.error(`Could not add anime: ${result.error.message}`)
+      }
       return false
     }
 

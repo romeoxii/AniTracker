@@ -1,7 +1,9 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script setup>
 import debounce from 'lodash.debounce'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { searchAnime } from '../services/animeApi'
+import CategoryDropdown from './CategoryDropdown.vue'
 import { useUiStore } from '../stores/ui'
 import { useWatchlistStore, WATCH_STATUSES } from '../stores/watchlist'
 import { useToastStore } from '../stores/toast'
@@ -21,6 +23,7 @@ const searched = ref(false)
 const isOpen = ref(false)
 const selectedStatus = ref('')
 const selectedAnime = ref(null)
+const adding = ref(false)
 
 const status = WATCH_STATUSES
 
@@ -48,15 +51,10 @@ const runSearch = async () => {
   searched.value = true
 
   try {
-    const response = await fetch(
-      `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(query)}&limit=20`,
-      { signal: requestController.signal },
-    )
-
-    if (!response.ok) throw new Error('Unsuccessful, try again')
-
-    const data = await response.json()
-    animeResults.value = data.data || []
+    animeResults.value = await searchAnime(query, {
+      limit: 20,
+      signal: requestController.signal,
+    })
   } catch (error) {
     if (error.name !== 'AbortError') {
       animeResults.value = []
@@ -78,24 +76,41 @@ const addAnime = (anime) => {
 }
 
 const handleCategoryModal = () => {
+  if (adding.value) return
+
   isOpen.value = false
   selectedStatus.value = ''
   selectedAnime.value = null
 }
 
 const confirmAdd = async () => {
-  if (!selectedStatus.value) return
+  if (!selectedStatus.value || !selectedAnime.value || adding.value) return
 
-  const added = await watchlistStore.addToWatchlist(selectedAnime.value, selectedStatus.value)
+  adding.value = true
+  let added = false
 
-  if (added) {
-    handleCategoryModal()
+  try {
+    added = await watchlistStore.addToWatchlist(selectedAnime.value, selectedStatus.value)
+  } finally {
+    adding.value = false
   }
+
+  if (added) handleCategoryModal()
 }
+
+const onModalKeydown = (event) => {
+  if (event.key === 'Escape') handleCategoryModal()
+}
+
+watch(isOpen, (openState) => {
+  if (openState) document.addEventListener('keydown', onModalKeydown)
+  else document.removeEventListener('keydown', onModalKeydown)
+})
 
 onBeforeUnmount(() => {
   debounced.cancel()
   controller?.abort()
+  document.removeEventListener('keydown', onModalKeydown)
 })
 </script>
 
@@ -227,19 +242,23 @@ onBeforeUnmount(() => {
         <div
           class="w-full max-h-[35%] py-2 flex items-center justify-evenly md:space-x-0 space-x-3 text-white border-b border-[#333333]"
           v-for="anime in animeResults"
-          :key="anime.mal_id"
+          :key="anime.id"
         >
           <div class="w-[20%] h-full">
-            <img :src="anime.images.jpg.image_url" alt="#" class="md:h-full aspect-3/3" />
+            <img
+              :src="anime.image || '/icons/icon.svg'"
+              :alt="anime.title"
+              class="md:h-full aspect-3/3"
+            />
           </div>
           <div
             class="w-[70%] max-h-full flex flex-col items-start text-start space-y-1 overflow-y-auto scroll-hidden"
           >
             <h2 class="font-bold text-sm md:text-base">
               {{
-                anime.title_english && anime.title_english.length > 30
-                  ? anime.title_english.slice(0, 30) + '...'
-                  : anime.title_english || 'No title available'
+                anime.titleEnglish && anime.titleEnglish.length > 30
+                  ? anime.titleEnglish.slice(0, 30) + '...'
+                  : anime.titleEnglish || 'No title available'
               }}
             </h2>
             <p class="text-xs">Episodes - {{ anime.episodes }}</p>
@@ -290,45 +309,124 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <Transition name="fade-slide" appear
-      ><div
+    <Transition name="fade-slide" appear>
+      <div
         v-if="isOpen"
-        class="flex items-center justify-center fixed inset-0 z-60 bg-black/30"
-        @click="handleCategoryModal()"
+        class="fixed inset-0 z-60 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+        @click.self="handleCategoryModal()"
       >
-        <div class="backdrop-blur-3xl h-full w-full flex items-center justify-center bg-black/10">
-          <div class="h-full w-full flex items-center justify-center z-50 m-4">
-            <div
-              class="w-96 min-h-22 cards-1 backdrop-blur-3xl flex flex-col items-center justify-center p-4 rounded-2xl"
-              @click.stop
+        <div
+          class="modal-card w-full max-w-md rounded-3xl border border-white/10 bg-[#141420] text-white shadow-2xl"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="category-modal-title"
+          @click.stop
+        >
+          <div class="flex items-start justify-between gap-4 border-b border-white/10 p-5">
+            <div>
+              <h2 id="category-modal-title" class="text-lg font-semibold">Add to watchlist</h2>
+              <p class="mt-1 text-xs text-gray-400">Choose a category for this anime.</p>
+            </div>
+            <button
+              type="button"
+              class="rounded-full p-1.5 text-gray-400 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Close"
+              :disabled="adding"
+              @click="handleCategoryModal()"
             >
-              <div class="flex items-center text-white">
-                <label for="status" class="text-lg">Select category: </label>
-                <select
-                  name="category"
-                  id="category"
-                  v-model="selectedStatus"
-                  class="text-sm outline-none border border-gray-500 mx-2 rounded-full text-center tran"
-                  @change="confirmAdd"
-                >
-                  <option value="" disabled>Select a category</option>
-                  <TransitionGroup name="fade-slide"
-                    ><option
-                      :value="category"
-                      v-for="category in status"
-                      :key="category"
-                      class="text-black text-sm"
-                    >
-                      {{ category }}
-                    </option></TransitionGroup
-                  >
-                </select>
-              </div>
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24">
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.8"
+                  d="M6 6l12 12M18 6L6 18"
+                />
+              </svg>
+            </button>
+          </div>
+
+          <div v-if="selectedAnime" class="flex gap-4 p-5">
+            <img
+              v-if="selectedAnime.image"
+              :src="selectedAnime.image"
+              :alt="selectedAnime.title"
+              class="h-24 w-16 shrink-0 rounded-xl object-cover"
+            />
+            <div
+              v-else
+              class="flex h-24 w-16 shrink-0 items-center justify-center rounded-xl bg-white/10"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                class="text-white/40"
+                aria-hidden="true"
+              >
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.5"
+                  d="M4 5h16v14H4zM4 15l4.5-4.5L13 15l2.5-2.5L20 17M15.5 9.5h.01"
+                />
+              </svg>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-medium">
+                {{
+                  selectedAnime.titleEnglish ||
+                  selectedAnime.title_english ||
+                  selectedAnime.title
+                }}
+              </p>
+              <p class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-400">
+                <span v-if="selectedAnime.type">{{ selectedAnime.type }}</span>
+                <span v-if="selectedAnime.episodes">{{ selectedAnime.episodes }} episodes</span>
+                <span v-if="selectedAnime.year">{{ selectedAnime.year }}</span>
+                <span v-if="selectedAnime.score">Score {{ selectedAnime.score }}</span>
+              </p>
             </div>
           </div>
+
+          <div class="space-y-2 px-5 pb-5">
+            <label class="block text-xs font-medium uppercase tracking-wide text-gray-400">
+              Category
+            </label>
+            <CategoryDropdown
+              v-model="selectedStatus"
+              :options="status"
+              placeholder="Select a category"
+              full-width
+              :disabled="adding"
+            />
+          </div>
+
+          <div class="flex justify-end gap-2 rounded-b-3xl border-t border-white/10 bg-black/20 p-4">
+            <button
+              type="button"
+              class="rounded-full border border-white/15 px-4 py-2 text-sm text-gray-300 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="adding"
+              @click="handleCategoryModal()"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="adding || !selectedStatus"
+              @click="confirmAdd"
+            >
+              {{ adding ? 'Adding...' : 'Add to watchlist' }}
+            </button>
+          </div>
         </div>
-      </div></Transition
-    >
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -355,13 +453,24 @@ onBeforeUnmount(() => {
   border: 2px solid rgba(255, 255, 255, 0.3);
 }
 
-.cards-1 {
-  background: linear-gradient(-45deg, #6f6f8e, #455ea3, #4e81c0, #5a5a8f);
-  border: 2px solid rgba(255, 255, 255, 0.1);
-}
 .cards {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.modal-card {
+  animation: modal-pop 0.2s ease-out;
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 ::placeholder {

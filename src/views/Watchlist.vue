@@ -131,6 +131,14 @@ onMounted(async () => {
                         >
                           Update status
                         </button>
+                        <RouterLink
+                          v-if="anime.anilist_id"
+                          :to="{ name: 'Details', params: { id: anime.anilist_id } }"
+                          class="w-full md:p-3 p-1 flex items-center justify-evenly md:text-sm text-xs cursor-pointer rounded-3xl hover:bg-black/30 mt-3 bg-black/50"
+                          @click="closeMenu"
+                        >
+                          View details
+                        </RouterLink>
                         <Transition name="category-dropdown"
                           ><div
                             class="background absolute inset-0 z-50 w-full text-white flex flex-col items-center justify-center space-y-4 rounded-3xl"
@@ -215,6 +223,14 @@ onMounted(async () => {
                         >
                           Update status
                         </button>
+                        <RouterLink
+                          v-if="anime.anilist_id"
+                          :to="{ name: 'Details', params: { id: anime.anilist_id } }"
+                          class="w-full md:p-3 p-1 flex items-center justify-evenly md:text-sm text-xs cursor-pointer rounded-3xl hover:bg-black/30 mt-3 bg-black/50"
+                          @click="closeMenu"
+                        >
+                          View details
+                        </RouterLink>
                         <Transition name="category-dropdown"
                           ><div
                             class="background absolute inset-0 z-50 w-full text-white flex flex-col items-center justify-center space-y-4 rounded-3xl"
@@ -299,6 +315,14 @@ onMounted(async () => {
                         >
                           Update status
                         </button>
+                        <RouterLink
+                          v-if="anime.anilist_id"
+                          :to="{ name: 'Details', params: { id: anime.anilist_id } }"
+                          class="w-full md:p-3 p-1 flex items-center justify-evenly md:text-sm text-xs cursor-pointer rounded-3xl hover:bg-black/30 mt-3 bg-black/50"
+                          @click="closeMenu"
+                        >
+                          View details
+                        </RouterLink>
                         <Transition name="category-dropdown"
                           ><div
                             class="background absolute inset-0 z-50 w-full text-white flex flex-col items-center justify-center space-y-4 rounded-3xl"
